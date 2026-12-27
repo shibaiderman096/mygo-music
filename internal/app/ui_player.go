@@ -433,26 +433,33 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 	})
 }
 
-// transport is the row of controls: shuffle, previous, play, next, repeat.
+// transport is the row of playback controls shared by the bar and Now Playing.
 func (a *app) transport(color, dim, on style.Color, size float32) {
 	a.transportDyn(color, dim, func() style.Color { return on }, size)
 }
 
 func (a *app) transportDyn(color, dim style.Color, on func() style.Color, size float32) {
 	pl := a.pl
+	modeSource := ui.NewMemo(a.heartbeatLibrary)
 	ui.Row().Style(style.Gap(size*0.5), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		iconButtonDyn(
-			func() *ui.SVG { return iconShuffle },
-			size*0.62,
-			func() style.Color {
-				if a.ps.shuffle.Get() {
-					return on()
-				}
-				return dim
-			},
-			func() string { return T("Shuffle") },
-		).Key("shuffle").OnClick(func() {
-			pl.ToggleShuffle()
+		ui.DynamicOn(modeSource.Get, func(lib *library) {
+			if lib != nil {
+				a.playbackModeButton(lib, dim, on, size*0.8)
+				return
+			}
+			iconButtonDyn(
+				func() *ui.SVG { return iconShuffle },
+				size*0.62,
+				func() style.Color {
+					if a.ps.shuffle.Get() {
+						return on()
+					}
+					return dim
+				},
+				func() string { return T("Shuffle") },
+			).Key("shuffle").OnClick(func() {
+				pl.ToggleShuffle()
+			})
 		})
 		iconButton(iconPrev, size*0.85, color, T("Previous")).Key("prev").OnClick(func() {
 			pl.Prev()
@@ -463,23 +470,30 @@ func (a *app) transportDyn(color, dim style.Color, on func() style.Color, size f
 		iconButton(iconNext, size*0.85, color, T("Next")).Key("next").OnClick(func() {
 			pl.Next()
 		})
-		iconButtonDyn(
-			func() *ui.SVG {
-				if a.ps.repeat.Get() == player.RepeatOne {
-					return iconRepeat1
-				}
-				return iconRepeat
-			},
-			size*0.62,
-			func() style.Color {
-				if a.ps.repeat.Get() != player.RepeatOff {
-					return on()
-				}
-				return dim
-			},
-			func() string { return T("Repeat") },
-		).Key("repeat").OnClick(func() {
-			pl.CycleRepeat()
+		ui.DynamicOn(modeSource.Get, func(lib *library) {
+			if lib != nil {
+				// Balance the mode button so Play stays over the middle of the scrubber.
+				ui.Box().Style(style.Width(size*0.8 + 16))
+				return
+			}
+			iconButtonDyn(
+				func() *ui.SVG {
+					if a.ps.repeat.Get() == player.RepeatOne {
+						return iconRepeat1
+					}
+					return iconRepeat
+				},
+				size*0.62,
+				func() style.Color {
+					if a.ps.repeat.Get() != player.RepeatOff {
+						return on()
+					}
+					return dim
+				},
+				func() string { return T("Repeat") },
+			).Key("repeat").OnClick(func() {
+				pl.CycleRepeat()
+			})
 		})
 	})
 }

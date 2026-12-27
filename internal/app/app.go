@@ -266,6 +266,7 @@ type app struct {
 	tabCount    rollState // the count on the comments' tab, as it rolls
 
 	radioStarting *ui.Signal[string] // the radio asked for its first songs, or ""
+	radioRequest  uint64             // a new request supersedes even one for the same station
 	stationAt     *ui.Signal[int]    // which of a few stations their switch has chosen
 
 	volume     *ui.Signal[float64]

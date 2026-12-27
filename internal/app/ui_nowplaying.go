@@ -840,7 +840,12 @@ func (a *app) radioChip(nameFn func() string) {
 		}),
 	).FocusRing(false).Label(exitFn).Tooltip(exitFn).OnHover(func(in bool) { hovered.Set(in) })
 	chip.Children(func() {
-		ui.Icon(iconRadio).Style(style.Width(12), style.Height(12))
+		ui.Icon(func() *ui.SVG {
+			if isHeartbeat(nameFn()) {
+				return iconHeartbeat
+			}
+			return iconRadio
+		}).Style(style.Width(12), style.Height(12))
 		ui.Text(func() string { return radioLabel(nameFn()) }).Style(style.FontSize(11.5), style.FontWeight(700), style.LetterSpacing(0.3))
 		ui.Icon(iconX).Style(style.Width(11), style.Height(11), style.Opacity(func() float32 {
 			if hovered.Get() {

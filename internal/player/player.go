@@ -65,10 +65,13 @@ type Player struct {
 	feeding  bool // the feed is asked
 	awaiting bool // at the queue's end, for what the feed gives
 
+	modeRadio    bool
+	modeSnapshot *QueueSnapshot
+
 	track   *music.Track
 	out     *audio.Player
 	stream  stream
-	watch   *watched // stream, as out plays it
+	watch   *watched      // stream, as out plays it
 	info    *music.Stream // what the current track streams
 	fade    fader
 	gain    float64 // the current track's normalizing gain
@@ -250,6 +253,13 @@ func (p *Player) PlayRadio(name string, tracks []music.Track, feed func(got func
 // AttachRadio makes the queue the radio name's, which feed goes on with,
 // as after restoring a session that played it.
 func (p *Player) AttachRadio(name string, feed func(got func([]music.Track))) {
+	if p.modeRadio && p.radio == name {
+		p.radioGen++
+		p.feed, p.feeding, p.awaiting = feed, false, false
+		p.refill()
+		p.stateChanged()
+		return
+	}
 	p.endRadio()
 	p.radio, p.feed = name, feed
 	p.refill()
@@ -259,10 +269,22 @@ func (p *Player) AttachRadio(name string, feed func(got func([]music.Track))) {
 // EndRadio stops the radio playing: the song playing plays on, but the
 // songs the radio queued after it go, and it adds no more.
 func (p *Player) EndRadio() {
-	if p.radio == "" && p.feed == nil {
+	if !p.modeRadio && p.radio == "" && p.feed == nil {
 		return
 	}
 	awaiting := p.awaiting
+	if p.modeRadio && p.modeSnapshot != nil {
+		snapshot := p.modeSnapshot
+		current := p.track
+		p.endRadio()
+		p.restoreQueueSnapshot(snapshot, current)
+		if awaiting {
+			p.resumeAfterRadio()
+		} else {
+			p.queueChanged()
+		}
+		return
+	}
 	p.endRadio()
 	if p.at >= 0 && p.at+1 < len(p.order) {
 		kept := make([]music.Track, p.at+1)
@@ -286,6 +308,7 @@ func (p *Player) EndRadio() {
 func (p *Player) endRadio() {
 	p.radioGen++
 	p.radio, p.feed, p.feeding, p.awaiting = "", nil, false, false
+	p.modeRadio, p.modeSnapshot = false, nil
 }
 
 // Radio returns the name of the radio playing, or "".
@@ -354,25 +377,17 @@ func (p *Player) shuffleOrder(first int) {
 }
 
 func (p *Player) ToggleShuffle() {
-	p.shuffle = !p.shuffle
-	if len(p.order) == 0 {
-		p.stateChanged()
-		return
+	if p.modeRadio {
+		p.EndRadio()
 	}
-	cur := p.order[max(p.at, 0)]
-	if p.shuffle {
-		p.shuffleOrder(cur)
-		p.at = 0
-	} else {
-		for i := range p.order {
-			p.order[i] = i
-		}
-		p.at = cur
-	}
+	p.setShuffle(!p.shuffle)
 	p.stateChanged()
 }
 
 func (p *Player) CycleRepeat() {
+	if p.modeRadio {
+		p.EndRadio()
+	}
 	p.repeat = (p.repeat + 1) % 3
 	p.stateChanged()
 }
@@ -921,13 +936,15 @@ func openFile(path string) (*download, error) {
 
 // Session is where playback was left, to pick up again.
 type Session struct {
-	Queue    []music.Track `json:"queue"`
-	Order    []int         `json:"order"`
-	At       int           `json:"at"`
-	Shuffle  bool          `json:"shuffle"`
-	Repeat   RepeatMode    `json:"repeat"`
-	Position int64         `json:"position"` // milliseconds
-	Radio    string        `json:"radio,omitempty"`
+	Queue        []music.Track  `json:"queue"`
+	Order        []int          `json:"order"`
+	At           int            `json:"at"`
+	Shuffle      bool           `json:"shuffle"`
+	Repeat       RepeatMode     `json:"repeat"`
+	Position     int64          `json:"position"` // milliseconds
+	Radio        string         `json:"radio,omitempty"`
+	ModeRadio    bool           `json:"modeRadio,omitempty"`
+	ModeSnapshot *QueueSnapshot `json:"modeSnapshot,omitempty"`
 }
 
 // Session returns where playback is, or false with nothing queued.
@@ -936,32 +953,37 @@ func (p *Player) Session() (Session, bool) {
 		return Session{}, false
 	}
 	return Session{
-		Queue:    p.queue,
-		Order:    p.order,
-		At:       p.at,
-		Shuffle:  p.shuffle,
-		Repeat:   p.repeat,
-		Position: p.Position().Milliseconds(),
-		Radio:    p.radio,
+		Queue:        p.queue,
+		Order:        p.order,
+		At:           p.at,
+		Shuffle:      p.shuffle,
+		Repeat:       p.repeat,
+		Position:     p.Position().Milliseconds(),
+		Radio:        p.radio,
+		ModeRadio:    p.modeRadio,
+		ModeSnapshot: p.modeSnapshot,
 	}, true
 }
 
 // Restore picks up a session where it was left, paused, and loads its
 // track to play at once when asked.
 func (p *Player) Restore(s Session) {
-	n := len(s.Queue)
-	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
+	if !validOrder(s.Order, s.At, len(s.Queue)) {
 		return
 	}
-	seen := make([]bool, n)
-	for _, i := range s.Order {
-		if i < 0 || i >= n || seen[i] {
-			return
-		}
-		seen[i] = true
-	}
+	p.endRadio()
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
+	if p.repeat < RepeatOff {
+		p.repeat += 3
+	}
+	if s.ModeRadio && s.Radio != "" {
+		p.shuffle, p.repeat = false, RepeatOff
+		p.modeRadio, p.radio = true, s.Radio
+		if saved := s.ModeSnapshot; saved != nil && validOrder(saved.Order, saved.At, len(saved.Queue)) && saved.Repeat >= RepeatOff && saved.Repeat <= RepeatOne {
+			p.modeSnapshot = saved
+		}
+	}
 	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
 }
 

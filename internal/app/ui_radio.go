@@ -69,7 +69,7 @@ func (a *app) radioFeed(name string) func(got func([]music.Track)) {
 				tracks = playable(more)
 			}
 			a.post(func() {
-				if err != nil {
+				if err != nil && (a.radioStarting.Peek() == name || a.pl.Radio() == name) {
 					a.problem(lib, err, T("The station didn't answer"))
 				}
 				got(tracks)
@@ -86,28 +86,53 @@ func (a *app) playStation(lib *library, st *music.Station) {
 	}
 	name := radioName(lib.id, st)
 	if a.pl.Radio() == name {
+		a.radioStarting.Set("")
 		if !a.pl.Playing() {
 			a.pl.TogglePlay()
 		}
 		return
 	}
+	// A specific seed or a station in a different source starts a new queue.
+	// The playback mode keeps the song, its position and its paused state.
+	heartbeat := isHeartbeat(name)
+	mode := heartbeat && st.ID == "heartbeat" && a.heartbeatLibrary() == lib
+	queueRev, repeat := a.ps.queueRev.Peek(), a.pl.Repeat()
+	a.radioRequest++
+	request := a.radioRequest
 	a.radioStarting.Set(name)
 	feed := a.radioFeed(name)
 	feed(func(tracks []music.Track) {
-		if a.radioStarting.Peek() != name {
+		if request != a.radioRequest || a.radioStarting.Peek() != name {
 			return
 		}
 		a.radioStarting.Set("")
-		if len(tracks) == 0 {
-			a.toast.Set(T("This station can't play right now. Try again later."))
+		if heartbeat && (lib.signedOut() || a.libOf(lib.id) != lib || queueRev != a.ps.queueRev.Peek() || repeat != a.pl.Repeat()) {
 			return
 		}
-		a.pl.PlayRadio(name, tracks, feed)
+		if mode && a.heartbeatLibrary() != lib {
+			return
+		}
+		if len(tracks) == 0 {
+			if heartbeat {
+				a.toast.Set(T("No Heartbeat recommendations. Check your Liked Songs or try again later."))
+			} else {
+				a.toast.Set(T("This station can't play right now. Try again later."))
+			}
+			return
+		}
+		if mode {
+			a.pl.StartModeRadio(name, tracks, feed)
+		} else if heartbeat {
+			a.pl.PlayModeRadio(name, tracks, feed)
+		} else {
+			a.pl.PlayRadio(name, tracks, feed)
+		}
 	})
 }
 
 // exitRadio stops the radio playing, but not the song it plays.
 func (a *app) exitRadio() {
+	a.radioStarting.Set("")
 	name := a.pl.Radio()
 	if name == "" {
 		return
