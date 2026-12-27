@@ -88,9 +88,45 @@ func TestPlaybackModeMenuRequiresNeteaseStations(t *testing.T) {
 	}
 }
 
+// Only the source offering Heartbeat in playback controls loses its sidebar shortcut.
+func TestPlaybackModeSidebar(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		missing      []string
+		keepPage     bool
+	}{
+		{"Heartbeat mode", "netease-music", nil, false},
+		{"unrelated source", "other", nil, true},
+		{"no station playback", "netease-music", []string{"stationNext"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, lib, src := playbackModeApp(tc.source, tc.missing...)
+			lib.stations, lib.stationsOnce = nil, false
+			src.info.Navigation = []music.NavItem{
+				{Title: "Heartbeat entry", Page: "heartbeat"},
+				{Title: "Cloud tools", Page: "cloud-tools"},
+			}
+			tt := ui.NewTester(a.view, 1200, 800)
+			tt.Frame()
+			if _, visible := tt.Find("Heartbeat entry"); visible != tc.keepPage {
+				t.Fatalf("Heartbeat sidebar entry visible %v, want %v", visible, tc.keepPage)
+			}
+			if err := tt.Click("Cloud tools"); err != nil {
+				t.Fatal(err)
+			}
+			if want := (route{page: pageBrowse, src: lib.id, id: "cloud-tools"}); a.route.Peek() != want {
+				t.Fatalf("cloud tools opened %+v, want %+v", a.route.Peek(), want)
+			}
+		})
+	}
+}
+
 // Choosing a playback mode sets shuffle, repeat and Heartbeat state together.
 func TestPlaybackModeMenuChangesPlayback(t *testing.T) {
 	a, lib, src := playbackModeApp("netease-music")
+	// A cold start relies on the plugin declaration, even though it is hidden.
+	lib.stations, lib.stationsOnce = nil, false
+	src.info.Navigation = []music.NavItem{{Title: "Heartbeat entry", Page: "heartbeat"}}
 	requested := make(chan string, 2)
 	posts := posts(a)
 	track := song("heartbeat-song", "Recommended")

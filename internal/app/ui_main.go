@@ -782,6 +782,11 @@ func (a *app) sidebarItems() []sidebarItem {
 	}
 	for _, n := range nav {
 		if n.Builtin == "" {
+			// Keep the plugin's declaration for mode discovery, but don't give
+			// Heartbeat a second entry in the sidebar.
+			if n.Page == "heartbeat" && a.library.offersHeartbeat() {
+				continue
+			}
 			if a.can("browse") {
 				items = append(items, sidebarItem{navIcon(n.Icon), n.Title, route{page: pageBrowse, id: n.Page}})
 			}
