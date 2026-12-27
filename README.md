@@ -7,12 +7,20 @@
 </p>
 
 <p align="center">
-  <a href="#快速上手">快速上手</a>　·　<a href="#从源码构建">从源码构建</a>　·　<a href="https://github.com/shibaiderman096/mygo-music/archive/refs/heads/main.zip">下载源码</a>　·　<a href="README.en.md">English</a>
+  <a href="#windows-安装">Windows 安装</a>　·　<a href="#快速上手">快速上手</a>　·　<a href="#从源码构建">从源码构建</a>　·　<a href="https://github.com/shibaiderman096/mygo-music/archive/refs/heads/main.zip">下载源码</a>　·　<a href="README.en.md">English</a>
 </p>
 
 ![正在播放页的心动模式。上一首左边是红色心动图标，右侧待播清单展示接下来播放的歌曲。](.github/assets/now-playing.png)
 
 <sub>心动版基于 <a href="https://github.com/egoist/mygo-music">MyGo Music</a> 0.1.27，由社区独立维护。预览使用虚构曲目和原创封面。</sub>
+
+## Windows 安装
+
+拿到心动版 x64 安装程序 `mygo-music-setup-0.1.27.2-amd64.exe` 后，先完全退出 MyGo Music，再双击安装程序。安装完成后可以从开始菜单启动，也可以在向导最后一步勾选创建桌面快捷方式。若下载的是源码压缩包，请先[构建安装程序](#从源码构建)。
+
+> **已安装原版？** 心动版默认沿用原版的安装目录，会替换原版程序。两版共用设置和插件，应用内更新仍指向上游，安装上游更新会换回原版。
+
+如需卸载，在 Windows「设置 → 应用 → 已安装的应用」中找到 MyGo Music，选择「卸载」。卸载会删除整个安装目录，请把音乐文件保存在其他目录。
 
 ## 快速上手
 
@@ -40,12 +48,12 @@
 
 ## 从源码构建
 
-安装 [Go](https://go.dev/dl/)（版本见 [go.mod](go.mod)）和 [Bun](https://bun.sh/)。在 Windows 上，从项目根目录运行以下命令即可构建免安装版。
+安装 [Go](https://go.dev/dl/)（版本见 [go.mod](go.mod)）和 [Bun](https://bun.sh/)。在 Windows 上，从项目根目录运行以下命令构建 x64 安装程序。
 
 ```sh
-go tool mygo build -skip-installer -version 0.1.27.2
+go tool mygo build -platform windows/amd64 -version 0.1.27.2
 ```
 
-在 Windows x64 上，打开 `build/windows-amd64/` 中的 `MyGo Music.exe`。请将同目录的资源文件一起保留。若已安装原版，先完全退出再启动心动版。两个版本共用本机插件和设置，应用内更新仍指向上游版本。
+首次构建时，MyGo 会按需下载 NSIS。生成的安装程序位于 `build/windows-amd64/mygo-music-setup-0.1.27.2-amd64.exe`。
 
 [开发与测试](README.en.md#build) · [插件开发](README.en.md#plugins) · [MCP 接入](README.en.md#coding-agents) · [上游项目](https://github.com/egoist/mygo-music) · [AGPL-3.0](LICENSE)
